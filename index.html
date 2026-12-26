@@ -3512,7 +3512,7 @@ function adminShell(cur, body){
   var link = function(h, t, n){ return '<a href="#' + h + '"' + (cur === h ? ' class="on" aria-current="page"' : '') + '>' + t + (n ? ' <span class="pill s t-red" style="margin-left:auto;padding:1px 8px">' + n + '</span>' : '') + '</a>'; };
   var unread = memberList().reduce(function(a, x){ return a + unreadStaff(x.id); }, 0) + leadOpen(), myDue = dueTasks().filter(function(t){ return t.assignee === S.uid; }).length;
   return demoBar() + '<div class="admin"><aside class="side-nav"><div class="row" style="gap:10px;padding:0 8px 18px;flex-wrap:nowrap"><span class="logo" style="width:30px;height:30px;border-radius:8px;font-size:11px">JWD</span><span style="font-weight:800;font-size:13px;letter-spacing:.08em">ADMIN</span>' + (S.admin ? '<span class="pill s ' + ROLES[roleOf(S.uid)][1] + '">' + ROLES[roleOf(S.uid)][0] + '</span>' : '') + '<span style="margin-left:auto">' + themeBtn() + '</span></div>' +
-    '<div class="sh">営業</div>' + link('dash', 'ダッシュボード', myDue) + (myCo() === 'all' ? link('perf', '全体統括ダッシュボード') : '') + link('crm', '顧客（CRM）', unread) + (billCos().length ? link('billing', '見積書・請求書') : '') + link('events', 'セミナー・研修') + '<a href="#present">プレゼンテーション</a>' + '<div class="sh">代理店</div>' + link('agents', '代理店・手数料') + (allow('finance') ? link('commission', 'コミッション管理') : '') + (myCo() === 'all' ? '<div class="sh">コミュニティ</div>' + link('cmadmin', 'オンラインコミュニティ', (cmEnsure(), cmQueue())) + link('lms', 'LMS（受講管理）') : '') + (simAllowed() ? '<div class="sh">不動産</div>' + link('sim', '投資シミュレーション（THOE）') : '') + '<a href="#areamap">ドバイ・エリアマップ</a>' + '<div class="sh">相続・税務</div>' + link('taxadmin', '税理士相談', vals(S.consults).filter(function(c){ var v = crmVisibleSet(); return c && (c.status === 'requested' || c.status === 'declined') && (!v || v[c.uid]); }).length) + '<div class="sh">社内</div>' + link('staff', 'スタッフ・役割') + '<div class="sh">会員サイト</div><a href="#lp">ポートフォリオ</a><a href="#mypage">マイページ（自分）</a>' + (S.agentView ? '<a href="#agent">代理店画面（自分）</a>' : '') + '<a href="#entrance">入口ページ</a></aside><main>' + body + '</main></div>';
+    '<div class="sh">営業</div>' + link('dash', 'ダッシュボード', myDue) + (myCo() === 'all' ? link('perf', '全体統括ダッシュボード') : '') + link('crm', '顧客（CRM）', unread) + (fdAllowed() ? link('fund', 'ヘルスケアファンド管理') : '') + (billCos().length ? link('billing', '見積書・請求書') : '') + link('events', 'セミナー・研修') + '<a href="#present">プレゼンテーション</a>' + '<div class="sh">代理店</div>' + link('agents', '代理店・手数料') + (allow('finance') ? link('commission', 'コミッション管理') : '') + (myCo() === 'all' ? '<div class="sh">コミュニティ</div>' + link('cmadmin', 'オンラインコミュニティ', (cmEnsure(), cmQueue())) + link('lms', 'LMS（受講管理）') : '') + (simAllowed() ? '<div class="sh">不動産</div>' + link('sim', '投資シミュレーション（THOE）') : '') + '<a href="#areamap">ドバイ・エリアマップ</a>' + '<div class="sh">相続・税務</div>' + link('taxadmin', '税理士相談', vals(S.consults).filter(function(c){ var v = crmVisibleSet(); return c && (c.status === 'requested' || c.status === 'declined') && (!v || v[c.uid]); }).length) + '<div class="sh">社内</div>' + link('staff', 'スタッフ・役割') + '<div class="sh">会員サイト</div><a href="#lp">ポートフォリオ</a><a href="#mypage">マイページ（自分）</a>' + (S.agentView ? '<a href="#agent">代理店画面（自分）</a>' : '') + '<a href="#entrance">入口ページ</a></aside><main>' + body + '</main></div>';
 }
 
 function crmDetail(x, codes){
@@ -6550,6 +6550,7 @@ function view(){
   if (S.admin && r === 'dash') return vDash();
   var bv = billRoute(r); if (bv != null) return bv;
   var evv = evRoute(r); if (evv != null) return evv;
+  if (S.admin && r === 'fund') return vFund();
   if (S.admin && r === 'perf') return vPerformance();
   if (S.admin && r === 'commission') return vCommission();
   if (S.admin && r === 'cmadmin') return (cmEnsure(), vCmAdmin());
@@ -6866,6 +6867,262 @@ function delWallet(id){ var rest = Object.assign({}, S.me.wallets); delete rest[
 function linkAgent(v){ var p = v.split('|'), code = p[0], uid = p[1], old = S.agents[code] && S.agents[code].uid;
   S.db.doc('agents/' + code).update({ uid:uid }).then(function(){ if (old && old !== uid) S.db.doc('agentview/' + old).delete(); S.modal = null; avT = 0; toast('紐付けました。代理店画面が使えるようになります'); soon(); }, fail); }
 function unlinkAgent(code){ var old = S.agents[code] && S.agents[code].uid; S.db.doc('agents/' + code).update({ uid:null }).then(function(){ if (old) S.db.doc('agentview/' + old).delete(); S.modal = null; toast('紐付けを解除しました'); soon(); }, fail); }
+
+/* ============ ファンド管理（⑤ Japanese Healthcare Fund）============
+   出資者 fundcust/{id} ・ 出資1件ごと fundlot/{id} ・ 条件 fundset/main
+   計算は半月単位：運用開始日が必ず1日か16日になるため、途中で利率が変わっても端数の日が出ない */
+var FDX = (function(){
+  var RULE0 = { low:12, high:13, thr:3000000, min:1000000, freq:3, pen:20, fx:150 };
+  function pad(n){ return ('0' + n).slice(-2); }
+  function hi(d){ var p = d.split('-').map(Number); return (p[0] * 12 + p[1] - 1) * 2 + (p[2] >= 16 ? 1 : 0); }
+  function hd(h){ var m = Math.floor(h / 2); return Math.floor(m / 12) + '-' + pad(m % 12 + 1) + '-' + (h % 2 ? '16' : '01'); }
+  function startOf(received){ var h = hi(received); return hd(h + 1); } /* 1〜15日→当月16日、16日以降→翌月1日 */
+  function days(a, b){ return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
+  function funded(l){ return !!l.start; }
+  function matureOn(l){ return hd(hi(l.start) + 24 * (l.terms || 1)); }
+  function span(l){ var s = hi(l.start), e = s + 24 * (l.terms || 1); if (l.endOn) e = Math.max(s, Math.min(e, hi(l.endOn))); return [s, e]; }
+  function rule(l){ return Object.assign({}, RULE0, l.rules || {}); }
+  function totalAt(lots, h){ return lots.filter(funded).reduce(function(a, l){ var p = span(l); return a + (p[0] <= h && h < p[1] ? l.amount : 0); }, 0); }
+  function rateAt(lots, l, h){ var r = rule(l); return totalAt(lots, h) >= r.thr ? r.high : r.low; }
+  function schedule(lots, l){
+    if (!funded(l)) return [];
+    var p = span(l), step = rule(l).freq * 2, out = [];
+    for (var a = p[0]; a < p[1]; a += step){
+      var b = Math.min(a + step, p[1]), sum = 0, rates = [];
+      for (var h = a; h < b; h++){ var r = rateAt(lots, l, h); sum += l.amount * r; if (rates.indexOf(r) < 0) rates.push(r); }
+      var due = hd(b), done = l.payouts && l.payouts[due];
+      out.push({ lot:l.id, from:hd(a), due:due, rates:rates, amount:done ? done.amount : Math.floor(sum / 2400 + 1e-6), paid:done || null });
+    }
+    return out;
+  }
+  function status(l, today){
+    if (l.state === 'cancelled' || l.state === 'redeemed') return l.state;
+    if (!funded(l)) return 'prep';
+    if (today < l.start) return 'wait';
+    return today >= matureOn(l) ? 'matured' : 'active';
+  }
+  function penalty(l, today){ var first = today < hd(hi(l.start) + 24), fee = first ? Math.round(l.amount * rule(l).pen / 100) : 0; return { first:first, fee:fee, refund:l.amount - fee }; }
+  return { RULE0:RULE0, hi:hi, hd:hd, startOf:startOf, days:days, matureOn:matureOn, rule:rule, totalAt:totalAt, rateAt:rateAt, schedule:schedule, status:status, penalty:penalty };
+})();
+var FD_ST = { prep:['手続き中', 't-gold'], wait:['運用開始待ち', 't-cyan'], active:['運用中', 't-green'], matured:['満期・手続き待ち', 't-red'], redeemed:['返金済み', 't-gray'], cancelled:['中途解約', 't-gray'] };
+var FD_STEPS = [['mat', '説明資料を送付'], ['expl', '内容とリスクを説明'], ['kyc', '本人確認'], ['sign', '契約書に署名'], ['paid', '入金を確認']];
+function yen(n){ return fmt(n) + '円'; }
+function fdAllowed(){ var c = myCo(); return !!S.admin && (c === 'all' || c === 'inv'); }
+function fdEnsure(){
+  if (S.fd) return;
+  S.fd = { cust:{}, lots:{}, set:null, ready:0, tab:'cust', sel:null, act:null };
+  [['fundcust', 'cust'], ['fundlot', 'lots']].forEach(function(p){
+    S.db.collection(p[0]).onSnapshot(function(s){ var o = {}; s.docs.forEach(function(d){ o[d.id] = Object.assign({}, d.data(), { id:d.id }); }); S.fd[p[1]] = o; if (S.fd.ready < 2){ S.fd.ready++; if (S.fd.ready === 2) fdSeed(); } soon(); });
+  });
+  S.db.doc('fundset/main').onSnapshot(function(d){ S.fd.set = d.exists ? d.data() : null; soon(); });
+}
+function fdRules(){ return Object.assign({}, FDX.RULE0, S.fd.set || {}); }
+function fdLots(cid){ return vals(S.fd.lots).filter(function(l){ return l.cust === cid; }).sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); }); }
+function fdSt(l){ return FDX.status(l, today()); }
+function fdStep(l){ var c = S.fd.cust[l.cust] || {}, s = l.steps || {}; for (var i = 0; i < FD_STEPS.length; i++){ var k = FD_STEPS[i][0]; if (k === 'kyc' ? !c.kycAt : k === 'paid' ? !l.start : !s[k]) return i; } return FD_STEPS.length; }
+function fdPayouts(){ var out = []; Object.keys(S.fd.cust).forEach(function(cid){ var ls = fdLots(cid); ls.forEach(function(l){ FDX.schedule(ls, l).forEach(function(p){ p.cust = cid; out.push(p); }); }); }); return out.sort(function(a, b){ return a.due < b.due ? -1 : a.due > b.due ? 1 : 0; }); }
+function fdMaturing(){ var t = today(); return vals(S.fd.lots).filter(function(l){ var s = fdSt(l); return s === 'matured' || (s === 'active' && FDX.days(t, FDX.matureOn(l)) <= 90); }).sort(function(a, b){ return FDX.matureOn(a) < FDX.matureOn(b) ? -1 : 1; }); }
+/* CRMの⑤の注文のうち、まだファンド管理に取り込んでいないもの */
+function fdSiteOrders(){
+  var got = {}; vals(S.fd.lots).forEach(function(l){ if (l.orderId) got[l.orderId] = 1; }); var out = [];
+  memberListAll().forEach(function(x){ ordersOf(x.m).forEach(function(o){ if (o.grp === 'p5' && !got[o.id] && orderState(o, x.st).k !== 'cancelled') out.push({ x:x, o:o }); }); });
+  return out;
+}
+
+/* 見本データ：今日から見た日付で作る。「初期状態に戻す」でも入れ直す */
+function fdSeed(){
+  if (Object.keys(S.fd.cust).length || Object.keys(S.fd.lots).length) return;
+  var t = today(), h0 = FDX.hi(t), now = Date.now(), n = 0;
+  var C = function(id, name, roma, type, country, contact, agent, kyc){ var c = { no:'F-' + String(++n).padStart(4, '0'), name:name, roma:roma, type:type, country:country, contact:contact, agent:agent, owner:'u_staff', kycAt:kyc ? now - 20 * 864e5 : null, createdAt:now - (400 - n) * 864e5, log:[] }; S.fd.cust[id] = Object.assign({ id:id }, c); S.db.doc('fundcust/' + id).set(c); };
+  /* ago = 何半月前に運用を開始したか */
+  var L = function(id, cust, amount, ago, extra){
+    var r = Object.assign({}, FDX.RULE0), start = ago == null ? null : FDX.hd(h0 - ago);
+    var l = Object.assign({ cust:cust, amount:amount, start:start, received:ago == null ? null : FDX.hd(h0 - ago - 1), usdt:ago == null ? null : Math.round(amount / r.fx), rules:ago == null ? null : r, terms:1, state:'open', endOn:null, steps:{ mat:now, expl:now, sign:now }, payouts:{}, createdAt:now - (ago == null ? 5 : ago * 15 + 20) * 864e5 + n }, extra || {});
+    S.fd.lots[id] = Object.assign({ id:id }, l); return id;
+  };
+  C('FC1', '佐藤 恵子（見本）', 'KEIKO SATO', '個人', '日本', 'sato@example.com', 'AG-1001', true);
+  L('FL1', 'FC1', 1000000, 17); L('FL2', 'FC1', 2000000, 8);
+  C('FC2', '株式会社ミナト商事（見本）', 'MINATO SHOJI', '法人', '日本', 'info@minato.example', '', true);
+  L('FL3', 'FC2', 5000000, 22);
+  C('FC3', '田村 浩（見本）', 'HIROSHI TAMURA', '個人', '日本', 'tamura@example.com', 'AG-1001', true);
+  L('FL4', 'FC3', 1000000, 7);
+  C('FC4', 'リー・メイリン（見本）', 'LEE MEI LING', '個人', 'シンガポール', 'lee@example.com', '', true);
+  L('FL5', 'FC4', 3000000, -1, { received:t });
+  C('FC5', '小林 直樹（見本）', 'NAOKI KOBAYASHI', '個人', '日本', 'kobayashi@example.com', '', false);
+  L('FL6', 'FC5', 1000000, null, { steps:{ mat:now } });
+  C('FC6', '森田 由香（見本）', 'YUKA MORITA', '個人', '日本', 'morita@example.com', 'AG-1001', true);
+  L('FL7', 'FC6', 2000000, null, {});
+  Object.keys(S.fd.lots).forEach(function(id){
+    var l = S.fd.lots[id], past = FDX.schedule(fdLots(l.cust), l).filter(function(p){ return p.due <= t; });
+    past.forEach(function(p, i){ if (id === 'FL4' && i === past.length - 1) return; l.payouts[p.due] = { amount:p.amount, at:Date.parse(p.due + 'T09:00:00'), by:'u_fin' }; });
+    var d = Object.assign({}, l); delete d.id; S.db.doc('fundlot/' + id).set(d);
+  });
+}
+
+/* ---------- 画面 ---------- */
+function vFund(){
+  if (!fdAllowed()) return adminShell('fund', '<div class="warn">ファンド管理は、本部と JWD Investment のスタッフだけが確認できます。</div>');
+  fdEnsure();
+  if (S.fd.ready < 2) return adminShell('fund', '<h1 style="margin:0;font-size:22px;font-weight:800">ヘルスケアファンド管理</h1><p class="fine" role="status">読み込み中です…</p>');
+  var F = S.fd, t = today(), lots = vals(F.lots), act = lots.filter(function(l){ return fdSt(l) === 'active'; }), pays = fdPayouts();
+  var open = pays.filter(function(p){ return !p.paid; }), late = open.filter(function(p){ return p.due <= t; }), next = open.filter(function(p){ return p.due > t && FDX.days(t, p.due) <= 30; }), mat = fdMaturing(), prep = lots.filter(function(l){ return fdSt(l) === 'prep'; }), site = fdSiteOrders();
+  var sum = function(a){ return a.reduce(function(x, y){ return x + y.amount; }, 0); }, inv = {}; act.forEach(function(l){ inv[l.cust] = 1; });
+  var kpi = [['運用中の出資額', yen(sum(act)), Object.keys(inv).length + '名・' + act.length + '件'], ['支払い時期が来た配当', yen(sum(late)), late.length + '件が未払い', late.length ? 'var(--red)' : ''], ['30日以内の配当', yen(sum(next)), next.length + '件'], ['90日以内の満期', mat.length + '件', yen(sum(mat)), mat.length ? 'var(--gold)' : ''], ['手続き中', prep.length + '件', yen(sum(prep)), 'var(--cyan)']];
+  var tabs = [['cust', '出資者', 0], ['prep', '手続き中', prep.length + site.length], ['pay', '配当', late.length], ['mat', '満期・更新', mat.length], ['set', '条件の設定', 0]];
+  var body = '<div class="row"><div style="flex:1 1 auto"><div class="eyebrow" style="color:var(--muted);font-size:11px">JWD Investment</div><h1 style="margin:0;font-size:22px;font-weight:800">ヘルスケアファンド管理</h1><div class="fine">出資・配当・満期を、出資1件ごとに管理します。金額は円建てです。</div></div><button type="button" class="btn sm" data-fd="new">出資を登録</button></div>' +
+    '<div class="warn">見本データです。データはこのブラウザの中だけに保存されます。実際のお客様の情報は入力しないでください。</div>' +
+    '<section class="grid ge" style="gap:12px" aria-label="主な指標">' + kpi.map(function(x){ return '<div class="card kpi"><div class="fine">' + x[0] + '</div><div class="v"' + (x[3] ? ' style="color:' + x[3] + '"' : '') + '>' + x[1] + '</div><div class="fine">' + x[2] + '</div></div>'; }).join('') + '</section>' +
+    (F.act && F.act.t === 'new' ? fdNewForm() : '') +
+    '<div role="tablist" aria-label="ファンド管理の表示" class="row" style="gap:8px">' + tabs.map(function(x){ var on = F.tab === x[0]; return '<button type="button" role="tab" aria-selected="' + on + '" class="ftab' + (on ? ' on' : '') + '" data-fd="tab" data-v="' + x[0] + '">' + x[1] + (x[2] ? ' <span class="tab-nums">(' + x[2] + ')</span>' : '') + '</button>'; }).join('') + '</div>' +
+    (F.tab === 'prep' ? fdPrepTab(prep, site) : F.tab === 'pay' ? fdPayTab(open, pays) : F.tab === 'mat' ? fdMatTab(mat) : F.tab === 'set' ? fdSetTab() : fdCustTab());
+  return adminShell('fund', body);
+}
+function fdPill(l){ var s = FD_ST[fdSt(l)]; return '<span class="pill s ' + s[1] + '">' + s[0] + '</span>'; }
+function fdName(cid){ var c = S.fd.cust[cid] || {}; return '<button type="button" data-fd="sel" data-v="' + esc(cid) + '" style="all:unset;cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:3px">' + esc(c.name || '—') + '</button>'; }
+function fdTable(title, note, head, rows, empty){ return '<section class="card" style="padding:6px 0 4px;min-width:0"><div style="padding:12px 16px 6px"><h2 style="margin:0;font-size:15px;font-weight:700">' + title + '</h2>' + (note ? '<div class="fine">' + note + '</div>' : '') + '</div><div class="tbl-wrap"><table><thead><tr>' + head.map(function(h){ return '<th' + (h[1] ? ' class="r"' : '') + '>' + h[0] + '</th>'; }).join('') + '</tr></thead><tbody>' + (rows.length ? rows.join('') : '<tr><td colspan="' + head.length + '" class="muted" style="text-align:center;padding:24px">' + empty + '</td></tr>') + '</tbody></table></div></section>'; }
+
+function fdCustTab(){
+  var F = S.fd, t = today(), h = FDX.hi(t), ids = Object.keys(F.cust).sort(function(a, b){ return String(F.cust[a].no).localeCompare(String(F.cust[b].no)); });
+  if (!F.cust[F.sel]) F.sel = ids[0] || null;
+  var rows = ids.map(function(id){
+    var c = F.cust[id], ls = fdLots(id), a = ls.filter(function(l){ return fdSt(l) === 'active'; }), total = FDX.totalAt(ls, h);
+    var np = []; ls.forEach(function(l){ FDX.schedule(ls, l).forEach(function(p){ if (!p.paid) np.push(p); }); }); np.sort(function(x, y){ return x.due < y.due ? -1 : 1; });
+    var m = a.map(FDX.matureOn).sort()[0], cur = a[0] || ls[ls.length - 1];
+    return '<tr class="click' + (id === F.sel ? ' on' : '') + '" data-fd="sel" data-v="' + esc(id) + '" tabindex="0"><td class="mono" style="font-size:12px">' + esc(c.no) + '</td><td style="font-weight:600">' + esc(c.name) + '<div class="fine" style="font-weight:400">' + esc(c.type) + ' · ' + esc(c.country) + ' · ' + esc(c.agent || '直接') + '</div></td><td>' + (cur ? fdPill(cur) : '—') + '</td><td class="r" style="font-weight:700">' + (total ? yen(total) : '—') + '</td><td class="r">' + (a.length ? FDX.rateAt(ls, a[0], h) + '%' : '—') + '</td><td>' + (np[0] ? np[0].due + (np[0].due <= t ? '<div><span class="pill s t-red">未払い</span></div>' : '') : '—') + '</td><td>' + (m || '—') + '</td></tr>';
+  });
+  return '<div class="row" style="gap:18px;align-items:flex-start"><div style="flex:999 1 640px;min-width:0">' + fdTable('出資者一覧', '行を選ぶと詳細を表示します。', [['番号'], ['お名前'], ['状態'], ['運用中の合計', 1], ['年利', 1], ['次の配当'], ['直近の満期']], rows, 'まだ出資者はいません。') + '</div>' + (F.sel ? fdDetail(F.sel) : '') + '</div>';
+}
+function fdDetail(cid){
+  var c = S.fd.cust[cid], ls = fdLots(cid), log = (c.log || []).slice().sort(function(a, b){ return b.at - a.at; });
+  return '<aside class="card col" id="fd-detail" aria-label="出資者の詳細" style="flex:1 1 320px;min-width:0;padding:18px;gap:14px"><div class="row between" style="align-items:flex-start;gap:8px"><div><div class="mono fine">' + esc(c.no) + '</div><div style="font-size:18px;font-weight:800">' + esc(c.name) + '</div><div class="fine">' + esc(c.roma || '') + ' · ' + esc(c.contact || '') + '</div></div><span class="pill s ' + (c.kycAt ? 't-green' : 't-gold') + '">本人確認 ' + (c.kycAt ? '済み' : '未') + '</span></div>' +
+    '<button type="button" class="btn-ghost sm" data-fd="more" data-v="' + esc(cid) + '">この方の追加出資を登録</button>' + ls.map(function(l, i){ return fdLotCard(l, ls, i); }).join('') +
+    '<div class="field"><label for="fd-note">対応メモ</label><textarea class="in" id="fd-note" data-draft maxlength="500" rows="2"></textarea></div><button type="button" class="btn-ghost sm" data-fd="note" data-v="' + esc(cid) + '">メモを残す</button>' +
+    '<div><h3 style="margin:0 0 6px;font-size:14px">対応履歴</h3>' + (log.length ? log.slice(0, 20).map(function(x){ return '<div style="padding:7px 0;border-bottom:1px solid rgba(var(--wv),.05);font-size:13px"><div class="fine">' + day(x.at) + ' · ' + esc(nameOf(x.by)) + '</div>' + esc(x.text) + '</div>'; }).join('') : '<p class="fine" style="margin:0">まだ履歴はありません。</p>') + '</div></aside>';
+}
+function fdKv(k, v){ return '<div class="row between" style="gap:8px;font-size:13px"><span class="muted">' + k + '</span><span style="text-align:right">' + v + '</span></div>'; }
+function fdLotCard(l, ls, i){
+  var st = fdSt(l), t = today(), A = S.fd.act, h = '<div class="ins col" style="gap:8px;padding:14px"><div class="row between" style="gap:8px"><b>出資 ' + (i + 1) + '：' + yen(l.amount) + '</b>' + fdPill(l) + '</div>';
+  if (st === 'prep') h += fdStepsHtml(l);
+  else {
+    var sc = FDX.schedule(ls, l), r = FDX.rule(l);
+    h += fdKv('入金日', esc(l.received)) + fdKv('運用開始日', esc(l.start)) + fdKv(l.state === 'cancelled' ? '解約日' : '満期日', l.endOn ? esc(l.endOn) : FDX.matureOn(l) + (l.terms > 1 ? '（更新 ' + (l.terms - 1) + '回）' : '')) + fdKv('入金額', usdt(l.usdt) + '（1 USDT＝' + (l.amount / l.usdt).toFixed(1) + '円）') +
+      (l.state === 'cancelled' ? fdKv('解約料', yen(l.fee || 0)) + fdKv('返金額', yen(l.amount - (l.fee || 0))) : '') +
+      '<details' + (sc.some(function(p){ return !p.paid && p.due <= t; }) ? ' open' : '') + '><summary style="cursor:pointer;font-size:13px">配当の予定（' + r.freq + 'か月ごと・' + sc.length + '回）</summary>' + sc.map(function(p){ return '<div class="row between" style="gap:8px;padding:6px 0;font-size:13px;border-bottom:1px solid rgba(var(--wv),.05)"><span>' + p.due + ' <span class="fine">年' + p.rates.join('→') + '%</span></span><span class="row" style="gap:6px"><b class="tab-nums">' + yen(p.amount) + '</b>' + (p.paid ? '<span class="pill s t-green">支払済み</span>' : p.due <= t ? '<span class="pill s t-red">未払い</span>' : '<span class="pill s t-gray">予定</span>') + '</span></div>'; }).join('') + '</details>';
+    if (st === 'active' || st === 'wait' || st === 'matured') h += fdLotActs(l, st);
+  }
+  if (A && A.t === 'cancel' && A.id === l.id){ var q = FDX.penalty(l, t);
+    h += '<div class="warn" role="group" aria-label="中途解約の確認"><b>中途解約の計算</b>' + fdKv('出資元本', yen(l.amount)) + fdKv('解約料' + (q.first ? '（元本の' + FDX.rule(l).pen + '%）' : '（最初の1年を過ぎているため、契約書で要確認）'), yen(q.fee)) + fdKv('返金額', '<b>' + yen(q.refund) + '</b>') + '<p class="fine" style="margin:8px 0">以後の配当は止まり、合計額が下がると他の出資の年利も変わります。</p><div class="row" style="gap:6px"><button type="button" class="btn xs" data-fd="cancel-ok" data-v="' + esc(l.id) + '">この内容で解約する</button><button type="button" class="btn-ghost xs" data-fd="close">やめる</button></div></div>'; }
+  return h + '</div>';
+}
+function fdLotActs(l, st){
+  var near = st === 'matured' || (st === 'active' && FDX.days(today(), FDX.matureOn(l)) <= 90);
+  return '<div class="row" style="gap:6px">' + (near ? '<button type="button" class="btn xs" data-fd="renew" data-v="' + esc(l.id) + '">1年更新する</button>' : '') + (st === 'matured' ? '<button type="button" class="btn-ghost xs" data-fd="redeem" data-v="' + esc(l.id) + '">元本を返金済みにする</button>' : '<button type="button" class="btn-ghost xs" data-fd="cancel" data-v="' + esc(l.id) + '">中途解約</button>') + '</div>';
+}
+function fdStepsHtml(l){
+  var n = fdStep(l), A = S.fd.act, id = esc(l.id);
+  var h = '<ol style="margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13px">' + FD_STEPS.map(function(s, i){ return '<li class="row" style="gap:8px;color:' + (i < n ? 'var(--green)' : i === n ? 'var(--fg)' : 'var(--muted)') + '"><span class="chk-dot' + (i < n ? ' ok' : '') + '" aria-hidden="true">' + (i < n ? '✓' : i + 1) + '</span>' + s[1] + (i < n ? '<span class="fine">完了</span>' : '') + '</li>'; }).join('') + '</ol>';
+  if (n === 4 && A && A.t === 'pay' && A.id === l.id) return h + '<div class="field"><label for="fd-rcv">入金日</label><input class="in" type="date" id="fd-rcv" data-draft max="' + today() + '"></div><div class="field"><label for="fd-usdt">受け取った額（USDT）</label><input class="in" id="fd-usdt" data-draft inputmode="decimal"></div><p class="fine" style="margin:0">1〜15日の入金は当月16日、16日以降は翌月1日から運用を開始します。</p><div class="row" style="gap:6px"><button type="button" class="btn xs" data-fd="pay-ok" data-v="' + id + '">入金を確定する</button><button type="button" class="btn-ghost xs" data-fd="close">やめる</button></div>';
+  return h + '<div class="row" style="gap:6px"><button type="button" class="btn xs" data-fd="' + (n === 4 ? 'pay' : 'step') + '" data-v="' + id + '">' + (n === 4 ? '入金を確認する' : '「' + FD_STEPS[n][1] + '」を完了にする') + '</button></div>';
+}
+function fdPrepTab(prep, site){
+  return (site.length ? fdTable('サイトからの申込み', 'お客様が会員サイトで申し込んだヘルスケアファンドの注文です。取り込むと手続きを始められます。', [['申込日'], ['お名前'], ['申込額（USDT）', 1], ['円換算の目安', 1], ['']], site.map(function(z){ return '<tr><td>' + day(z.o.createdAt) + '</td><td style="font-weight:700">' + esc(z.x.m.profile.name) + '</td><td class="r">' + fmt(z.o.amount) + '</td><td class="r">' + yen(fdToYen(z.o.amount)) + '</td><td><button type="button" class="btn xs" data-fd="import" data-v="' + esc(z.x.id + '|' + z.o.id) + '">取り込む</button></td></tr>'; }), '') : '') +
+    '<section class="grid" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;align-items:start">' + (prep.length ? prep.map(function(l){ var c = S.fd.cust[l.cust] || {}; return '<div class="card col" style="padding:18px;gap:12px"><div class="row between" style="gap:8px"><div>' + fdName(l.cust) + '<div class="fine">' + esc(c.agent || '直接') + '</div></div><b class="tab-nums">' + yen(l.amount) + '</b></div>' + fdStepsHtml(l) + '</div>'; }).join('') : '<div class="empty">手続き中の出資はありません。</div>') + '</section>';
+}
+function fdPayTab(open, all){
+  var t = today(), done = all.filter(function(p){ return p.paid; }).sort(function(a, b){ return a.due < b.due ? 1 : -1; });
+  var near = open.filter(function(p){ return FDX.days(t, p.due) <= 180; });
+  return fdTable('これから支払う配当', '支払い時期が来たものと、今後180日の予定です。金額は現在の出資状況で計算しています。', [['支払予定日'], ['出資者'], ['対象期間の開始'], ['出資額', 1], ['年利', 1], ['配当額', 1], ['状態'], ['操作']], near.map(function(p){ var l = S.fd.lots[p.lot]; return '<tr><td>' + p.due + '</td><td>' + fdName(p.cust) + '</td><td>' + p.from + '</td><td class="r">' + yen(l.amount) + '</td><td class="r">' + p.rates.join('→') + '%</td><td class="r" style="font-weight:700">' + yen(p.amount) + '</td><td>' + (p.due <= t ? '<span class="pill s t-red">未払い</span>' : '<span class="pill s t-gray">あと' + FDX.days(t, p.due) + '日</span>') + '</td><td>' + (p.due <= t ? '<button type="button" class="btn xs" data-fd="payout" data-v="' + esc(p.lot + '|' + p.due) + '">支払済みにする</button>' : '') + '</td></tr>'; }), '支払う予定の配当はありません。') +
+    fdTable('支払済みの配当', '', [['支払予定日'], ['出資者'], ['配当額', 1], ['記録した日'], ['記録した人'], ['操作']], done.slice(0, 50).map(function(p){ return '<tr><td>' + p.due + '</td><td>' + fdName(p.cust) + '</td><td class="r">' + yen(p.amount) + '</td><td>' + day(p.paid.at) + '</td><td>' + esc(nameOf(p.paid.by)) + '</td><td><button type="button" class="btn-ghost xs" data-fd="payout-undo" data-v="' + esc(p.lot + '|' + p.due) + '">取り消す</button></td></tr>'; }), 'まだ支払いの記録はありません。');
+}
+function fdMatTab(mat){
+  var t = today();
+  return fdTable('満期が近い出資', '満期の90日前から表示します。更新するか、満期後に元本を返金するかを記録します。', [['満期日'], ['出資者'], ['出資額', 1], ['残り'], ['担当者の対応'], ['操作']], mat.map(function(l){ var d = FDX.days(t, FDX.matureOn(l)); return '<tr><td>' + FDX.matureOn(l) + '</td><td>' + fdName(l.cust) + '</td><td class="r">' + yen(l.amount) + '</td><td><span class="pill s ' + (d <= 30 ? 't-red' : 't-gold') + '">' + (d <= 0 ? '満期' : 'あと' + d + '日') + '</span></td><td>' + (d <= 0 ? '更新か返金を記録' : d <= 30 ? '意思を最終確認' : d <= 60 ? '更新の意思を確認' : '満期の案内を送る') + '</td><td>' + fdLotActs(l, fdSt(l)).replace(/<button[^>]*data-fd="cancel"[^>]*>[^<]*<\/button>/, '') + '</td></tr>'; }), '90日以内に満期を迎える出資はありません。');
+}
+function fdSetTab(){
+  var r = fdRules(), f = function(k, label, unit){ return '<div class="field"><label for="fs-' + k + '">' + label + '（' + unit + '）</label><input class="in tab-nums" id="fs-' + k + '" data-draft inputmode="decimal" value="' + esc(r[k]) + '"></div>'; };
+  return '<section class="card col" style="padding:20px;gap:14px"><div><h2 style="margin:0;font-size:15px;font-weight:700">ファンドの条件</h2><p class="fine" style="margin:4px 0 0">仮の条件です。変更は、これから入金を確認する出資に適用します。運用が始まった出資の条件は変わりません。</p></div><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px">' +
+    f('low', '通常の年利', '%') + f('high', '合計額が基準以上の年利', '%') + f('thr', '年利が上がる合計額', '円') + f('min', '1件の最低出資額', '円') + f('pen', '1年以内の解約料', '元本の%') + f('fx', '円換算の目安', '1 USDTあたりの円') +
+    '<div class="field"><label for="fs-freq">配当の間隔</label><select class="in" id="fs-freq" data-draft>' + [[1, '毎月'], [3, '3か月ごと'], [6, '6か月ごと'], [12, '満期に一括']].map(function(o){ return '<option value="' + o[0] + '"' + (Number(r.freq) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div></div><div><button type="button" class="btn sm" data-fd="set-save">条件を保存</button></div>' +
+    '<ul class="fine" style="margin:0;padding-left:18px"><li>契約期間は1年、更新も1年単位です。</li><li>合計額が基準に達している間は、その方のすべての出資に高いほうの年利を使います。</li><li>配当は半月単位で計算し、1円未満は切り捨てます。税金は差し引いていません。</li></ul></section>';
+}
+function fdNewForm(){
+  var A = S.fd.act, c = A.cust && S.fd.cust[A.cust], f = function(id, label, attr){ return '<div class="field"><label for="' + id + '">' + label + '</label><input class="in" id="' + id + '" data-draft ' + (attr || '') + '></div>'; };
+  return '<section class="card col" id="fd-new" style="padding:20px;gap:14px;border-color:rgba(var(--acc),.45)"><h2 style="margin:0;font-size:15px;font-weight:700">' + (c ? esc(c.name) + ' 様の追加出資' : '新しい出資を登録') + '</h2><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:14px">' +
+    (c ? '' : f('fn-name', 'お名前', 'maxlength="80"') + f('fn-roma', 'ローマ字（任意）', 'maxlength="80"') + '<div class="field"><label for="fn-type">区分</label><select class="in" id="fn-type" data-draft><option>個人</option><option>法人</option></select></div>' + f('fn-country', 'お住まいの国・地域', 'maxlength="40" placeholder="日本"') + f('fn-contact', '連絡先（メールなど）', 'maxlength="120"') + f('fn-agent', '担当代理店のコード（任意）', 'maxlength="32" placeholder="AG-1001"')) +
+    f('fn-amount', '出資額（円）', 'inputmode="numeric" placeholder="1,000,000"') + '</div><div class="row" style="gap:8px"><button type="button" class="btn sm" data-fd="new-save">登録する</button><button type="button" class="btn-ghost sm" data-fd="close">やめる</button></div></section>';
+}
+
+/* ---------- 操作 ---------- */
+function fdVal(id){ var e = document.getElementById(id); return String(e ? e.value : S.draft[id] || '').trim(); }
+function fdClear(p){ Object.keys(S.draft).forEach(function(k){ if (k.indexOf(p) === 0) delete S.draft[k]; }); }
+function fdToYen(u){ return Math.round(u * fdRules().fx / 10000) * 10000; }
+function fdLog(cid, text){ var c = S.fd.cust[cid], log = (c.log || []).concat([{ at:Date.now(), by:S.uid, text:text }]).slice(-200); return S.db.doc('fundcust/' + cid).update({ log:log }); }
+function fdPatch(l, patch, text, msg){ return S.db.doc('fundlot/' + l.id).update(patch).then(function(){ return fdLog(l.cust, text); }).then(function(){ S.fd.act = null; toast(msg || text); soon(); }, fail); }
+function fdNewLot(cid, amount, extra){ var id = rid('FL'); return S.db.doc('fundlot/' + id).set(Object.assign({ cust:cid, amount:amount, start:null, received:null, usdt:null, rules:null, terms:1, state:'open', endOn:null, steps:{}, payouts:{}, createdAt:Date.now(), by:S.uid }, extra || {})); }
+function fdNewCust(d){ var id = rid('FC'), n = vals(S.fd.cust).reduce(function(a, c){ return Math.max(a, Number(String(c.no).replace(/\D/g, '')) || 0); }, 0) + 1, c = Object.assign({ no:'F-' + String(n).padStart(4, '0'), roma:'', agent:'', owner:S.uid, kycAt:null, createdAt:Date.now(), log:[] }, d); S.fd.cust[id] = Object.assign({ id:id }, c); return S.db.doc('fundcust/' + id).set(c).then(function(){ return id; }); }
+function fdSave(){
+  var A = S.fd.act, amt = parseAmt(fdVal('fn-amount')), min = fdRules().min;
+  if (!A) return;
+  if (!A.cust && !fdVal('fn-name')) return toast('お名前を入力してください');
+  if (!A.cust && !fdVal('fn-contact')) return toast('連絡先を入力してください');
+  if (!(amt >= min)) return toast('出資額は ' + yen(min) + ' 以上で入力してください');
+  amt = Math.round(amt);
+  if (!A.cust){ var ct = fdVal('fn-contact').toLowerCase(), dup = vals(S.fd.cust).filter(function(c){ return String(c.contact || '').toLowerCase() === ct; })[0]; if (dup){ S.fd.act = { t:'new', cust:dup.id }; toast('同じ連絡先の「' + dup.name + '」様が登録済みです。追加出資として登録してください'); soon(); return; } }
+  var p = A.cust ? Promise.resolve(A.cust) : fdNewCust({ name:fdVal('fn-name'), roma:fdVal('fn-roma'), type:fdVal('fn-type') || '個人', country:fdVal('fn-country') || '日本', contact:fdVal('fn-contact'), agent:fdVal('fn-agent').toUpperCase() });
+  S.fd.act = null;
+  p.then(function(cid){ return fdNewLot(cid, amt).then(function(){ return fdLog(cid, '出資を登録（' + yen(amt) + '）'); }).then(function(){ fdClear('fn-'); S.fd.sel = cid; S.fd.tab = 'prep'; toast('登録しました。手続きを進めてください'); soon(); }); }).catch(fail);
+}
+function fdImport(v){
+  var z = fdSiteOrders().filter(function(q){ return q.x.id + '|' + q.o.id === v; })[0]; if (!z) return;
+  var m = z.x.m, had = vals(S.fd.cust).filter(function(c){ return c.memberId === z.x.id; })[0], amt = fdToYen(z.o.amount);
+  (had ? Promise.resolve(had.id) : fdNewCust({ name:m.profile.name, roma:m.profile.roma || '', type:m.profile.type || '個人', country:m.profile.country || '', contact:m.profile.contact || '', agent:agentOf(m, z.x.st) || '', memberId:z.x.id, kycAt:kycOf(m, z.x.st).k === 'ok' ? Date.now() : null }))
+    .then(function(cid){ return fdNewLot(cid, amt, { orderId:z.o.id }).then(function(){ return fdLog(cid, 'サイトの申込み ' + z.o.id + ' を取り込み（' + yen(amt) + '）'); }); }).then(function(){ toast('取り込みました'); soon(); }).catch(fail);
+}
+function fdSaveRules(){
+  var o = {}, bad = null, lim = { low:[0, 100], high:[0, 100], thr:[1, 1e12], min:[1, 1e12], pen:[0, 100], fx:[1, 10000] };
+  Object.keys(lim).forEach(function(k){ var raw = fdVal('fs-' + k).replace(/,/g, ''), n = Number(raw); if (raw === '' || !isFinite(n) || n < lim[k][0] || n > lim[k][1]) bad = k; o[k] = n; });
+  o.freq = Number(fdVal('fs-freq')); if ([1, 3, 6, 12].indexOf(o.freq) < 0) bad = 'freq';
+  if (bad) return toast('入力した数字を確認してください');
+  if (o.high < o.low) return toast('基準以上の年利は、通常の年利以上にしてください');
+  S.db.doc('fundset/main').set(o).then(function(){ fdClear('fs-'); toast('条件を保存しました'); soon(); }, fail);
+}
+function fdAct(a, v){
+  var F = S.fd, l = F.lots[v];
+  if (a === 'tab'){ F.tab = v; F.act = null; return soon(); }
+  if (a === 'sel'){ F.sel = v; F.tab = 'cust'; if (F.act && F.act.t !== 'new') F.act = null; return soon(); }
+  if (a === 'close'){ F.act = null; return soon(); }
+  var need = /^(pay|pay-ok|payout|payout-undo|redeem|cancel|cancel-ok)$/.test(a) ? 'finance' : a === 'set-save' ? 'admin' : 'sales';
+  if (!allow(need)) return denied(need);
+  if (a === 'new' || a === 'more'){ fdClear('fn-'); F.act = { t:'new', cust:a === 'more' ? v : null }; S.pendingScroll = 'fd-new'; return soon(); }
+  if (a === 'new-save') return fdSave();
+  if (a === 'import') return fdImport(v);
+  if (a === 'set-save') return fdSaveRules();
+  if (a === 'note'){ var tx = fdVal('fd-note'); if (!tx) return toast('メモを入力してください'); return fdLog(v, tx).then(function(){ delete S.draft['fd-note']; toast('メモを残しました'); soon(); }, fail); }
+  if (a === 'payout' || a === 'payout-undo'){
+    var q = v.split('|'), lot = F.lots[q[0]], p = lot && FDX.schedule(fdLots(lot.cust), lot).filter(function(x){ return x.due === q[1]; })[0]; if (!p) return;
+    if (a === 'payout' && (p.paid || p.due > today())) return;
+    var pt = {}; pt[p.due] = a === 'payout' ? { amount:p.amount, at:Date.now(), by:S.uid } : null;
+    return fdPatch(lot, { payouts:pt }, (a === 'payout' ? '配当を支払済みに記録' : '配当の支払い記録を取り消し') + '（' + p.due + '・' + yen(p.amount) + '）');
+  }
+  if (!l) return;
+  var st = fdSt(l);
+  if (a === 'step' && st === 'prep'){
+    var k = (FD_STEPS[fdStep(l)] || [])[0], nm = (FD_STEPS[fdStep(l)] || [])[1]; if (!k || k === 'paid') return;
+    if (k === 'kyc') return S.db.doc('fundcust/' + l.cust).update({ kycAt:Date.now() }).then(function(){ return fdLog(l.cust, nm + 'を完了'); }).then(function(){ toast(nm + 'を完了にしました'); soon(); }, fail);
+    var s = {}; s[k] = Date.now(); return fdPatch(l, { steps:s }, nm + 'を完了', '「' + nm + '」を完了にしました');
+  }
+  if (a === 'pay' && st === 'prep' && fdStep(l) === 4){ S.draft['fd-rcv'] = today(); S.draft['fd-usdt'] = String(Math.round(l.amount / fdRules().fx)); F.act = { t:'pay', id:l.id }; return soon(); }
+  if (a === 'pay-ok' && st === 'prep' && fdStep(l) === 4){
+    var d = fdVal('fd-rcv'), u = parseAmt(fdVal('fd-usdt')); if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > today()) return toast('入金日は今日までの日付で入力してください'); if (!u) return toast('受け取った額を入力してください');
+    var s0 = FDX.startOf(d); return fdPatch(l, { received:d, usdt:u, start:s0, rules:fdRules() }, '入金を確認（' + fmt(u) + ' USDT・運用開始 ' + s0 + '）', '入金を確定しました。運用開始日は ' + s0 + ' です');
+  }
+  if (a === 'renew' && (st === 'matured' || (st === 'active' && FDX.days(today(), FDX.matureOn(l)) <= 90))){ var nx = Object.assign({}, l, { terms:(l.terms || 1) + 1 }); return fdPatch(l, { terms:nx.terms }, '契約を1年更新（新しい満期 ' + FDX.matureOn(nx) + '）'); }
+  if (a === 'redeem' && st === 'matured') return fdPatch(l, { state:'redeemed' }, '元本の返金を記録（' + yen(l.amount) + '）');
+  if (a === 'cancel' && (st === 'active' || st === 'wait')){ F.act = { t:'cancel', id:l.id }; return soon(); }
+  if (a === 'cancel-ok' && (st === 'active' || st === 'wait')){ var c = FDX.penalty(l, today()); return fdPatch(l, { state:'cancelled', endOn:today(), fee:c.fee }, '中途解約（解約料 ' + yen(c.fee) + '・返金 ' + yen(c.refund) + '）'); }
+}
+document.addEventListener('click', function(e){ var b = e.target.closest && e.target.closest('[data-fd]'); if (!b || b.disabled || !S.fd || !fdAllowed()) return; fdAct(b.dataset.fd, b.dataset.v || ''); });
+document.addEventListener('keydown', function(e){ if (e.key === 'Enter' && e.target.matches && e.target.matches('tr[data-fd]')) e.target.click(); });
 
 /* ============ boot ============ */
 function subCol(name, key, after){ return S.db.collection(name).onSnapshot(function(q){ var o = {}; q.docs.forEach(function(d){ o[d.id] = d.data(); }); S[key] = o; if (after) setTimeout(after, 0); soon(); }, function(e){ console.warn(name, e); }); }
