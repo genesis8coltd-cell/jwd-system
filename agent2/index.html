@@ -243,7 +243,7 @@ document.addEventListener("click", function(e){
   var b = e.target.closest && e.target.closest("[data-mp]"); if (!b) return;
   window.open("../", "_blank"); /* デモ版：会員マイページの代わりに会員サイトのデモを開く */
 });
-Promise.resolve({"me": {"kind": "s", "id": "S-1201", "name": "白石 葵"}, "agents": [{"id": "S-1201", "name": "白石 葵", "tier": 2, "parent": "P-1101"}], "members": [{"code": "DM2037-3961", "name": "三浦 奈々", "amount": 1000000, "rate": 15, "joined": "2026-11-27", "agents": ["S-1201", "P-1101"], "months": {"S-1201": 1, "P-1101": 1}}, {"code": "DM2259-9604", "name": "北川 彩花", "amount": 5000000, "rate": 13, "joined": "2026-11-10", "agents": ["S-1201", "P-1101"], "months": {"S-1201": 1, "P-1101": 1}}, {"code": "DM2481-2533", "name": "佐野 健太", "amount": 3000000, "rate": 13, "joined": "2026-10-27", "agents": ["S-1201", "P-1101"], "months": {"S-1201": 2, "P-1101": 2}}]}).then(function(d){
+Promise.resolve({"me": {"kind": "s", "id": "S-1201", "name": "白石 葵"}, "agents": [{"id": "S-1201", "name": "白石 葵", "tier": 2, "parent": "P-1101"}], "members": []}).then(function(d){
   if (!d) return; D = d; index(); S.me = d.me; S.mode = "compact"; document.body.classList.toggle("calm", S.calm); render();
 }).catch(function(){ $("#app").innerHTML = '<div class="wrap" style="padding:60px 16px"><div class="card empty">読み込めませんでした。時間をおいて再読み込みしてください。</div></div>'; });
 window.addEventListener("resize", function(){ if (S.me && S.mode !== "list") fit(); });
